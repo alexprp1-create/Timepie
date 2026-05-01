@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TimePie">
+<title>TimePie - 24h della tua giornata</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root {
+  --bg: #0f1419;
+  --bg-elev: #1a2030;
+  --bg-card: #232a3d;
+  --text: #e8eaed;
+  --text-dim: #9aa0a6;
+  --border: #2d3548;
+  --primary: #4f8cff;
+  --primary-dim: #3a6bc4;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --shadow: 0 4px 12px rgba(0,0,0,0.4);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.4;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+header {
+  background: var(--bg-elev);
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+header h1 {
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+header h1 .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+}
+
+.header-btn {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 18px;
+}
+.header-btn:active { transform: scale(0.95); }
+
+main {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 80px;
+}
+
+.view { display: none; padding: 16px; }
+.view.active { display: block; }
+
+/* DATE SELECTOR */
+.date-bar {
+  background: var(--bg-card);
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+}
+.date-bar button {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 22px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.date-bar button:active { background: var(--bg-elev); }
+.date-bar .date-info { text-align: center; flex: 1; }
+.date-bar .date-info .date-main { font-weight: 600; font-size: 15px; }
+.date-bar .date-info .date-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+/* MODE TOGGLE */
+.mode-toggle {
+  display: flex;
+  background: var(--bg-card);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+}
+.mode-toggle button {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.mode-toggle button.active {
+  background: var(--primary);
+  color: white;
+}
+
+/* PIE CHART */
+.pie-container {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto 12px;
+  aspect-ratio: 1;
+}
+.pie-svg { width: 100%; height: 100%; display: block; }
+.pie-slice {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.pie-slice:active { opacity: 0.7; }
+.pie-slice.selected {
+  stroke: white;
+  stroke-width: 2;
+}
+.hour-label {
+  font-size: 11px;
+  font-weight: 700;
+  fill: rgba(255,255,255,0.85);
+  pointer-events: none;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.center-circle { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+.center-text {
+  fill: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+.center-sub {
+  fill: var(--text-dim);
+  font-size: 9px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+/* SELECTION INFO */
+.selection-info {
+  background: var(--bg-card);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  text-align: center;
+  border: 1px solid var(--border);
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* CATEGORY GRID */
+.section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+  padding: 0 4px;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+.cat-btn {
+  background: var(--bg-card);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 8px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s;
+  min-height: 70px;
+  justify-content: center;
+}
+.cat-btn:active { transform: scale(0.96); }
+.cat-btn .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cat-btn.disabled { opacity: 0.4; pointer-events: none; }
+
+/* ACTION BUTTONS */
+.action-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.action-btn {
+  flex: 1;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.action-btn.primary { background: var(--primary); border-color: var(--primary); color: white; }
+.action-btn.danger { color: var(--danger); }
+.action-btn:active { transform: scale(0.97); }
+
+/* LEGEND / STATS */
+.stats-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.stat-row + .stat-row { border-top: 1px solid var(--border); }
+.stat-left { display: flex; align-items: center; gap: 8px; flex: 1; }
+.stat-swatch { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
+.stat-bar {
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  width: 80px;
+  margin: 0 8px;
+}
+.stat-bar-fill { height: 100%; border-radius: 3px; }
+.stat-value { font-size: 12px; color: var(--text-dim); min-width: 38px; text-align: right; }
+
+/* COMPARE VIEW */
+.compare-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 13px;
+  gap: 8px;
+}
+.compare-row + .compare-row { border-top: 1px solid var(--border); }
+.compare-name { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.compare-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-bars { display: flex; flex-direction: column; gap: 3px; flex: 2; }
+.compare-bar-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.compare-bar-label { width: 35px; color: var(--text-dim); }
+.compare-bar { flex: 1; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.compare-bar-fill { height: 100%; }
+.compare-bar-value { width: 30px; text-align: right; color: var(--text-dim); font-size: 11px; }
+.delta { font-size: 11px; font-weight: 600; min-width: 38px; text-align: right; }
+.delta.pos { color: var(--success); }
+.delta.neg { color: var(--danger); }
+.delta.zero { color: var(--text-dim); }
+
+/* CATEGORIES MGMT */
+.cat-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.cat-edit-row input[type="text"] {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 14px;
+  padding: 4px;
+  outline: none;
+}
+.cat-edit-row input[type="color"] {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 50%;
+}
+.cat-edit-row button {
+  background: transparent;
+  border: none;
+  color: var(--danger);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+/* PERIOD SELECTOR */
+.period-tabs {
+  display: flex;
+  background: var(--bg-card);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.period-tabs::-webkit-scrollbar { display: none; }
+.period-tabs button {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.period-tabs button.active {
+  background: var(--primary);
+  color: white;
+}
+
+/* BOTTOM NAV */
+nav.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+  z-index: 100;
+}
+nav.bottom-nav button {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 8px 4px;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+nav.bottom-nav button.active { color: var(--primary); }
+nav.bottom-nav button .icon { font-size: 20px; line-height: 1; }
+
+/* MODAL */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 200;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: var(--bg-elev);
+  border-radius: 16px 16px 0 0;
+  width: 100%;
+  max-width: 500px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 20px;
+  animation: slideUp 0.25s ease-out;
+}
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.modal h2 { font-size: 17px; margin-bottom: 14px; }
+
+/* TOAST */
+.toast {
+  position: fixed;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: 24px;
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  z-index: 300;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; }
+
+/* EMPTY STATE */
+.empty {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.empty .big { font-size: 32px; margin-bottom: 10px; }
+
+/* TIPS */
+.tip {
+  background: rgba(79,140,255,0.1);
+  border: 1px solid rgba(79,140,255,0.3);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 14px;
+}
+.tip strong { color: var(--primary); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="dot"></span> TimePie</h1>
+    <button class="header-btn" id="install-btn" style="display:none" title="Installa">📲</button>
+  </header>
+
+  <main>
+    <!-- VIEW: TODAY -->
+    <section class="view active" id="view-today">
+      <div class="date-bar">
+        <button id="prev-day">‹</button>
+        <div class="date-info">
+          <div class="date-main" id="date-main">Oggi</div>
+          <div class="date-sub" id="date-sub"></div>
+        </div>
+        <button id="next-day">›</button>
+      </div>
+
+      <div class="mode-toggle">
+        <button class="active" data-mode="real">📍 Reale</button>
+        <button data-mode="ideal">🎯 Ideale</button>
+      </div>
+
+      <div class="pie-container">
+        <svg class="pie-svg" viewBox="-110 -110 220 220" id="pie-svg"></svg>
+      </div>
+
+      <div class="selection-info" id="selection-info">Tocca una fetta per selezionarla. Tocca a lungo per selezione multipla.</div>
+
+      <div class="section-title">Assegna categoria</div>
+      <div class="category-grid" id="category-grid"></div>
+
+      <div class="action-row">
+        <button class="action-btn" id="select-all-btn">Tutte le ore</button>
+        <button class="action-btn" id="clear-selection-btn">Pulisci</button>
+      </div>
+
+      <div style="margin-top: 18px;">
+        <div class="section-title">Riepilogo giornata</div>
+        <div class="stats-card" id="day-stats"></div>
+      </div>
+    </section>
+
+    <!-- VIEW: COMPARE -->
+    <section class="view" id="view-compare">
+      <div class="tip">
+        <strong>Confronto Ideale vs Reale.</strong> Vedi dove la tua giornata reale si discosta dal modello che hai impostato.
+      </div>
+
+      <div class="period-tabs" id="compare-period-tabs">
+        <button class="active" data-period="today">Oggi</button>
+        <button data-period="week">Settimana</button>
+        <button data-period="weekend">Weekend</button>
+        <button data-period="weekdays">Feriali</button>
+        <button data-period="month">Mese</button>
+      </div>
+
+      <div class="stats-card" id="compare-card"></div>
+    </section>
+
+    <!-- VIEW: AGGREGATES -->
+    <section class="view" id="view-aggregate">
+      <div class="period-tabs" id="agg-period-tabs">
+        <button class="active" data-period="week">Settimana</button>
+        <button data-period="weekend">Weekend</button>
+        <button data-period="weekdays">Feriali</button>
+        <button data-period="month">Mese</button>
+        <button data-period="all">Tutto</button>
+      </div>
+
+      <div class="date-bar" id="agg-range-bar">
+        <div class="date-info" style="text-align:center;">
+          <div class="date-main" id="agg-range-main">-</div>
+          <div class="date-sub" id="agg-range-sub"></div>
+        </div>
+      </div>
+
+      <div class="pie-container">
+        <svg class="pie-svg" viewBox="-110 -110 220 220" id="agg-pie-svg"></svg>
+      </div>
+
+      <div class="stats-card" id="agg-stats"></div>
+    </section>
+
+    <!-- VIEW: SETTINGS -->
+    <section class="view" id="view-settings">
+      <div class="section-title">Categorie</div>
+      <div class="tip">
+        Personalizza le tue categorie. Tocca il colore per cambiarlo, il nome per rinominarla.
+      </div>
+      <div id="cat-list"></div>
+      <button class="action-btn primary" id="add-cat-btn" style="margin-top: 8px;">+ Aggiungi categoria</button>
+
+      <div class="section-title" style="margin-top: 24px;">Dati</div>
+      <div class="action-row">
+        <button class="action-btn" id="export-json-btn">📤 Export JSON</button>
+        <button class="action-btn" id="export-csv-btn">📊 Export CSV</button>
+      </div>
+      <div class="action-row" style="margin-top: 8px;">
+        <button class="action-btn" id="import-btn">📥 Importa JSON</button>
+        <input type="file" id="import-file" accept=".json" style="display:none">
+      </div>
+      <div class="action-row" style="margin-top: 8px;">
+        <button class="action-btn danger" id="reset-day-btn">Cancella giorno</button>
+        <button class="action-btn danger" id="reset-all-btn">Reset tutto</button>
+      </div>
+
+      <div class="section-title" style="margin-top: 24px;">Info</div>
+      <div class="stats-card" style="font-size: 13px; line-height: 1.6;">
+        <div><strong>TimePie</strong> v1.0</div>
+        <div style="color: var(--text-dim); margin-top: 6px;">
+          Una torta di 24 ore per dare spazio a tutti gli aspetti della tua vita.
+          I dati restano sul tuo dispositivo.
+        </div>
+        <div style="color: var(--text-dim); margin-top: 8px; font-size: 12px;">
+          Giorni registrati: <span id="info-days">0</span><br>
+          Spazio usato: <span id="info-size">~0 KB</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <button class="active" data-view="today"><span class="icon">🥧</span><span>Oggi</span></button>
+    <button data-view="compare"><span class="icon">⚖️</span><span>Confronto</span></button>
+    <button data-view="aggregate"><span class="icon">📊</span><span>Aggregati</span></button>
+    <button data-view="settings"><span class="icon">⚙️</span><span>Impostazioni</span></button>
+  </nav>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+// ============================================================
+// CONFIG & STATE
+// ============================================================
+
+const DEFAULT_CATEGORIES = [
+  { id: 'sleep',    name: 'Dormire',     color: '#4338ca', icon: '😴' },
+  { id: 'work',     name: 'Lavoro',      color: '#dc2626', icon: '💼' },
+  { id: 'family',   name: 'Famiglia',    color: '#f59e0b', icon: '👨‍👩‍👧' },
+  { id: 'love',     name: 'Affetti',     color: '#ec4899', icon: '❤️' },
+  { id: 'sport',    name: 'Sport',       color: '#10b981', icon: '🏃' },
+  { id: 'hobby',    name: 'Hobby',       color: '#8b5cf6', icon: '🎨' },
+  { id: 'rest',     name: 'Riposo',      color: '#06b6d4', icon: '🧘' },
+  { id: 'meals',    name: 'Pasti',       color: '#84cc16', icon: '🍽️' },
+  { id: 'commute',  name: 'Spostamenti', color: '#64748b', icon: '🚗' },
+  { id: 'free',     name: 'Tempo libero',color: '#0ea5e9', icon: '🎮' },
+  { id: 'study',    name: 'Studio',      color: '#a855f7', icon: '📚' },
+  { id: 'nothing',  name: 'Niente',      color: '#374151', icon: '⭕' },
+];
+
+const STATE = {
+  currentDate: todayStr(),
+  currentMode: 'real',     // 'real' | 'ideal'
+  currentView: 'today',
+  selectedHours: new Set(),
+  categories: [],
+  data: {},                // { 'YYYY-MM-DD': { '0': 'catId', '1': 'catId', ... } }
+  ideal: {                 // model day, by weekday: 0=Sun..6=Sat, plus 'default'
+    default: {},
+    weekday: {},
+    weekend: {},
+  },
+  installPrompt: null,
+};
+
+// ============================================================
+// PERSISTENCE
+// ============================================================
+
+const DB_NAME = 'timepie-db';
+const DB_VERSION = 1;
+let db = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+    };
+    req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+function dbGet(key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readonly');
+    const req = tx.objectStore('kv').get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function dbSet(key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite');
+    const req = tx.objectStore('kv').put(value, key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveAll() {
+  await dbSet('data', STATE.data);
+  await dbSet('categories', STATE.categories);
+  await dbSet('ideal', STATE.ideal);
+}
+
+async function loadAll() {
+  const data = await dbGet('data');
+  const categories = await dbGet('categories');
+  const ideal = await dbGet('ideal');
+  STATE.data = data || {};
+  STATE.categories = categories || [...DEFAULT_CATEGORIES];
+  STATE.ideal = ideal || { default: {}, weekday: {}, weekend: {} };
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+function todayStr(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${dd}`;
+}
+
+function parseDate(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatDateLong(s) {
+  const d = parseDate(s);
+  const days = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+  const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+  return `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]}`;
+}
+
+function isWeekend(s) {
+  const d = parseDate(s).getDay();
+  return d === 0 || d === 6;
+}
+
+function getCategoryById(id) {
+  return STATE.categories.find(c => c.id === id);
+}
+
+function showToast(msg, ms = 2000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+function getDayData(dateStr, mode) {
+  if (mode === 'ideal') {
+    const key = isWeekend(dateStr) ? 'weekend' : 'weekday';
+    return STATE.ideal[key] || {};
+  }
+  return STATE.data[dateStr] || {};
+}
+
+function setHourCategory(dateStr, hour, catId, mode) {
+  if (mode === 'ideal') {
+    const key = isWeekend(dateStr) ? 'weekend' : 'weekday';
+    if (!STATE.ideal[key]) STATE.ideal[key] = {};
+    if (catId === null) delete STATE.ideal[key][hour];
+    else STATE.ideal[key][hour] = catId;
+  } else {
+    if (!STATE.data[dateStr]) STATE.data[dateStr] = {};
+    if (catId === null) delete STATE.data[dateStr][hour];
+    else STATE.data[dateStr][hour] = catId;
+    if (Object.keys(STATE.data[dateStr]).length === 0) delete STATE.data[dateStr];
+  }
+}
+
+// ============================================================
+// PIE CHART RENDERING
+// ============================================================
+
+const PIE_RADIUS = 100;
+const PIE_INNER = 30;
+
+function describeSliceArc(hour, radius = PIE_RADIUS, inner = PIE_INNER) {
+  // Hour 0 at top (12 o'clock), going clockwise. Slice spans 15 degrees (360/24).
+  const startAngle = (hour * 15 - 90) * Math.PI / 180;
+  const endAngle = ((hour + 1) * 15 - 90) * Math.PI / 180;
+  const x1 = Math.cos(startAngle) * radius;
+  const y1 = Math.sin(startAngle) * radius;
+  const x2 = Math.cos(endAngle) * radius;
+  const y2 = Math.sin(endAngle) * radius;
+  const ix1 = Math.cos(startAngle) * inner;
+  const iy1 = Math.sin(startAngle) * inner;
+  const ix2 = Math.cos(endAngle) * inner;
+  const iy2 = Math.sin(endAngle) * inner;
+  return `M ${ix1} ${iy1} L ${x1} ${y1} A ${radius} ${radius} 0 0 1 ${x2} ${y2} L ${ix2} ${iy2} A ${inner} ${inner} 0 0 0 ${ix1} ${iy1} Z`;
+}
+
+function getSliceLabelPos(hour) {
+  const midAngle = (hour * 15 + 7.5 - 90) * Math.PI / 180;
+  const r = (PIE_RADIUS + PIE_INNER) / 2;
+  return {
+    x: Math.cos(midAngle) * r,
+    y: Math.sin(midAngle) * r,
+  };
+}
+
+function renderPie(svgEl, dayData, opts = {}) {
+  const {
+    selectable = false,
+    showLabels = true,
+    selectedHours = new Set(),
+    centerText = '',
+    centerSub = '',
+  } = opts;
+
+  svgEl.innerHTML = '';
+
+  // Background slices
+  for (let h = 0; h < 24; h++) {
+    const catId = dayData[h];
+    const cat = getCategoryById(catId);
+    const color = cat ? cat.color : '#2d3548';
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', describeSliceArc(h));
+    path.setAttribute('fill', color);
+    path.setAttribute('class', 'pie-slice' + (selectedHours.has(h) ? ' selected' : ''));
+    path.setAttribute('data-hour', h);
+    if (!cat) {
+      path.setAttribute('stroke', '#3d4558');
+      path.setAttribute('stroke-width', '0.5');
+    }
+    if (selectable) {
+      path.addEventListener('click', () => toggleHourSelection(h));
+    }
+    svgEl.appendChild(path);
+  }
+
+  // Hour labels
+  if (showLabels) {
+    for (let h = 0; h < 24; h++) {
+      const pos = getSliceLabelPos(h);
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('x', pos.x);
+      text.setAttribute('y', pos.y);
+      text.setAttribute('class', 'hour-label');
+      text.textContent = h;
+      svgEl.appendChild(text);
+    }
+  }
+
+  // Center
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', 0);
+  circle.setAttribute('cy', 0);
+  circle.setAttribute('r', PIE_INNER - 2);
+  circle.setAttribute('class', 'center-circle');
+  svgEl.appendChild(circle);
+
+  if (centerText) {
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', 0);
+    t.setAttribute('y', centerSub ? -4 : 0);
+    t.setAttribute('class', 'center-text');
+    t.textContent = centerText;
+    svgEl.appendChild(t);
+  }
+  if (centerSub) {
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', 0);
+    t.setAttribute('y', 8);
+    t.setAttribute('class', 'center-sub');
+    t.textContent = centerSub;
+    svgEl.appendChild(t);
+  }
+}
+
+// ============================================================
+// TODAY VIEW
+// ============================================================
+
+function toggleHourSelection(h) {
+  if (STATE.selectedHours.has(h)) {
+    STATE.selectedHours.delete(h);
+  } else {
+    STATE.selectedHours.add(h);
+  }
+  renderToday();
+}
+
+function renderToday() {
+  // Date bar
+  document.getElementById('date-main').textContent =
+    STATE.currentDate === todayStr() ? 'Oggi' : formatDateLong(STATE.currentDate);
+  document.getElementById('date-sub').textContent =
+    STATE.currentDate === todayStr() ? formatDateLong(STATE.currentDate) : '';
+
+  // Mode toggle
+  document.querySelectorAll('.mode-toggle button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === STATE.currentMode);
+  });
+
+  // Pie
+  const dayData = getDayData(STATE.currentDate, STATE.currentMode);
+  const filled = Object.keys(dayData).length;
+  const centerText = STATE.currentMode === 'ideal' ?
+    (isWeekend(STATE.currentDate) ? 'Ideale\nWeekend' : 'Ideale\nFeriale') :
+    `${filled}/24h`;
+  const centerSub = STATE.currentMode === 'ideal' ?
+    `${filled}/24h` : 'compilate';
+
+  renderPie(document.getElementById('pie-svg'), dayData, {
+    selectable: true,
+    showLabels: true,
+    selectedHours: STATE.selectedHours,
+    centerText: centerText.split('\n')[0],
+    centerSub: centerText.split('\n')[1] || centerSub,
+  });
+
+  // Selection info
+  renderSelectionInfo();
+
+  // Categories
+  renderCategoryGrid();
+
+  // Stats
+  renderDayStats();
+}
+
+function renderSelectionInfo() {
+  const info = document.getElementById('selection-info');
+  const sel = STATE.selectedHours;
+  if (sel.size === 0) {
+    info.innerHTML = `<span style="color:var(--text-dim)">Tocca le fette delle ore (0-23) e poi una categoria.</span>`;
+    return;
+  }
+  const hours = [...sel].sort((a, b) => a - b);
+  const ranges = compactHourRanges(hours);
+  info.innerHTML = `<strong>${sel.size}h selezionate:</strong> ${ranges}`;
+}
+
+function compactHourRanges(hours) {
+  if (!hours.length) return '';
+  const sorted = [...hours].sort((a, b) => a - b);
+  const ranges = [];
+  let start = sorted[0], prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      ranges.push(start === prev ? `${start}` : `${start}-${prev + 1}`);
+      start = prev = sorted[i];
+    }
+  }
+  ranges.push(start === prev ? `${start}` : `${start}-${prev + 1}`);
+  return ranges.map(r => r.includes('-') ? `${r}` : `${r}:00`).join(', ');
+}
+
+function renderCategoryGrid() {
+  const grid = document.getElementById('category-grid');
+  grid.innerHTML = '';
+  const hasSelection = STATE.selectedHours.size > 0;
+
+  // Add "remove" pseudo-category
+  const removeBtn = document.createElement('button');
+  removeBtn.className = 'cat-btn' + (hasSelection ? '' : ' disabled');
+  removeBtn.innerHTML = `<div class="swatch" style="background:transparent;border:2px dashed var(--text-dim)"></div><span>Rimuovi</span>`;
+  removeBtn.addEventListener('click', () => assignCategoryToSelection(null));
+  grid.appendChild(removeBtn);
+
+  STATE.categories.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'cat-btn' + (hasSelection ? '' : ' disabled');
+    btn.innerHTML = `
+      <div class="swatch" style="background:${cat.color}"></div>
+      <span>${cat.icon || ''} ${cat.name}</span>
+    `;
+    btn.addEventListener('click', () => assignCategoryToSelection(cat.id));
+    grid.appendChild(btn);
+  });
+}
+
+async function assignCategoryToSelection(catId) {
+  if (STATE.selectedHours.size === 0) return;
+  STATE.selectedHours.forEach(h => {
+    setHourCategory(STATE.currentDate, h, catId, STATE.currentMode);
+  });
+  STATE.selectedHours.clear();
+  await saveAll();
+  renderToday();
+  renderInfoStats();
+  showToast(catId ? 'Assegnato' : 'Rimosso');
+}
+
+function renderDayStats() {
+  const card = document.getElementById('day-stats');
+  const dayData = getDayData(STATE.currentDate, STATE.currentMode);
+  const counts = {};
+  for (let h = 0; h < 24; h++) {
+    const id = dayData[h];
+    if (id) counts[id] = (counts[id] || 0) + 1;
+  }
+  const filled = Object.values(counts).reduce((a, b) => a + b, 0);
+  const empty = 24 - filled;
+
+  if (filled === 0) {
+    card.innerHTML = `<div class="empty"><div class="big">🥧</div>Nessuna categoria assegnata.<br>Inizia toccando le fette!</div>`;
+    return;
+  }
+
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  card.innerHTML = sorted.map(([id, count]) => {
+    const cat = getCategoryById(id);
+    if (!cat) return '';
+    const pct = Math.round(count / 24 * 100);
+    return `
+      <div class="stat-row">
+        <div class="stat-left">
+          <div class="stat-swatch" style="background:${cat.color}"></div>
+          <span>${cat.icon || ''} ${cat.name}</span>
+        </div>
+        <div class="stat-bar">
+          <div class="stat-bar-fill" style="width:${pct}%;background:${cat.color}"></div>
+        </div>
+        <div class="stat-value">${count}h (${pct}%)</div>
+      </div>
+    `;
+  }).join('') + (empty > 0 ? `
+    <div class="stat-row" style="opacity:0.6">
+      <div class="stat-left">
+        <div class="stat-swatch" style="background:#2d3548"></div>
+        <span>Non assegnato</span>
+      </div>
+      <div class="stat-value">${empty}h</div>
+    </div>
+  ` : '');
+}
+
+// ============================================================
+// AGGREGATE VIEW
+// ============================================================
+
+function getDateRangeForPeriod(period) {
+  const today = new Date();
+  const todayS = todayStr(today);
+  let dates = [];
+
+  if (period === 'all') {
+    dates = Object.keys(STATE.data).sort();
+  } else if (period === 'month') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 29);
+    dates = generateDateRange(start, today);
+  } else if (period === 'week') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    dates = generateDateRange(start, today);
+  } else if (period === 'weekend') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 29);
+    dates = generateDateRange(start, today).filter(isWeekend);
+  } else if (period === 'weekdays') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 29);
+    dates = generateDateRange(start, today).filter(d => !isWeekend(d));
+  } else if (period === 'today') {
+    dates = [todayS];
+  }
+
+  return dates.filter(d => STATE.data[d]); // only filled days
+}
+
+function generateDateRange(startDate, endDate) {
+  const dates = [];
+  const cur = new Date(startDate);
+  while (cur <= endDate) {
+    dates.push(todayStr(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+function aggregateDays(dateList) {
+  // Returns counts per category, normalized to a 24h average pie
+  const counts = {};
+  let totalHours = 0;
+  dateList.forEach(d => {
+    const day = STATE.data[d] || {};
+    Object.values(day).forEach(catId => {
+      counts[catId] = (counts[catId] || 0) + 1;
+      totalHours++;
+    });
+  });
+  return { counts, totalHours, dayCount: dateList.length };
+}
+
+function aggregateToPieData(counts, totalHours) {
+  // Build a 24-slot pie where each slot represents the proportional share
+  // Sort by count desc, then assign hours proportionally.
+  if (totalHours === 0) return {};
+  const result = {};
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  let assigned = 0;
+  const slots = [];
+  sorted.forEach(([catId, count]) => {
+    const share = Math.round(count / totalHours * 24);
+    for (let i = 0; i < share && assigned < 24; i++) {
+      slots.push(catId);
+      assigned++;
+    }
+  });
+  // Fill remaining with most-common
+  while (slots.length < 24 && sorted.length > 0) {
+    slots.push(sorted[0][0]);
+  }
+  slots.forEach((id, h) => { result[h] = id; });
+  return result;
+}
+
+let currentAggPeriod = 'week';
+
+function renderAggregate() {
+  document.querySelectorAll('#agg-period-tabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.period === currentAggPeriod);
+  });
+
+  const dates = getDateRangeForPeriod(currentAggPeriod);
+  const { counts, totalHours, dayCount } = aggregateDays(dates);
+
+  document.getElementById('agg-range-main').textContent = periodLabel(currentAggPeriod);
+  document.getElementById('agg-range-sub').textContent =
+    dayCount === 0 ? 'Nessun dato' : `${dayCount} giorni · ${totalHours}h registrate`;
+
+  const pieData = aggregateToPieData(counts, totalHours);
+  renderPie(document.getElementById('agg-pie-svg'), pieData, {
+    selectable: false,
+    showLabels: false,
+    centerText: dayCount + 'gg',
+    centerSub: totalHours + 'h',
+  });
+
+  // Stats
+  const card = document.getElementById('agg-stats');
+  if (totalHours === 0) {
+    card.innerHTML = `<div class="empty"><div class="big">📊</div>Nessun dato per questo periodo.<br>Compila qualche giorno!</div>`;
+    return;
+  }
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  card.innerHTML = sorted.map(([id, count]) => {
+    const cat = getCategoryById(id);
+    if (!cat) return '';
+    const pct = Math.round(count / totalHours * 100);
+    const avgPerDay = (count / dayCount).toFixed(1);
+    return `
+      <div class="stat-row">
+        <div class="stat-left">
+          <div class="stat-swatch" style="background:${cat.color}"></div>
+          <span>${cat.icon || ''} ${cat.name}</span>
+        </div>
+        <div class="stat-bar">
+          <div class="stat-bar-fill" style="width:${pct}%;background:${cat.color}"></div>
+        </div>
+        <div class="stat-value">${avgPerDay}h/g (${pct}%)</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function periodLabel(p) {
+  return {
+    today: 'Oggi',
+    week: 'Ultima settimana',
+    weekend: 'Weekend (ult. 30g)',
+    weekdays: 'Giorni feriali (ult. 30g)',
+    month: 'Ultimo mese',
+    all: 'Tutto lo storico',
+  }[p] || p;
+}
+
+// ============================================================
+// COMPARE VIEW
+// ============================================================
+
+let currentComparePeriod = 'today';
+
+function renderCompare() {
+  document.querySelectorAll('#compare-period-tabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.period === currentComparePeriod);
+  });
+
+  const card = document.getElementById('compare-card');
+  let realCounts = {};
+  let idealCounts = {};
+  let totalHoursReal = 0;
+  let totalHoursIdeal = 0;
+  let dayCount = 0;
+
+  if (currentComparePeriod === 'today') {
+    const day = STATE.data[STATE.currentDate] || STATE.data[todayStr()] || {};
+    Object.values(day).forEach(id => { realCounts[id] = (realCounts[id] || 0) + 1; });
+    totalHoursReal = Object.values(realCounts).reduce((a, b) => a + b, 0);
+    const idealKey = isWeekend(todayStr()) ? 'weekend' : 'weekday';
+    const idealDay = STATE.ideal[idealKey] || {};
+    Object.values(idealDay).forEach(id => { idealCounts[id] = (idealCounts[id] || 0) + 1; });
+    totalHoursIdeal = Object.values(idealCounts).reduce((a, b) => a + b, 0);
+    dayCount = Object.keys(day).length > 0 ? 1 : 0;
+  } else {
+    const dates = getDateRangeForPeriod(currentComparePeriod);
+    const real = aggregateDays(dates);
+    realCounts = real.counts;
+    totalHoursReal = real.totalHours;
+    dayCount = real.dayCount;
+
+    // Build expected ideal totals across same day-types in range
+    const allDates = (currentComparePeriod === 'all') ? Object.keys(STATE.data) :
+      generateDateRange(
+        new Date(Date.now() - 29 * 86400000),
+        new Date()
+      );
+    const targetDates = (currentComparePeriod === 'weekend') ? allDates.filter(isWeekend) :
+      (currentComparePeriod === 'weekdays') ? allDates.filter(d => !isWeekend(d)) :
+      (currentComparePeriod === 'week') ? allDates.slice(-7) :
+      allDates;
+    const filledDates = targetDates.filter(d => STATE.data[d]);
+    filledDates.forEach(d => {
+      const key = isWeekend(d) ? 'weekend' : 'weekday';
+      const idealDay = STATE.ideal[key] || {};
+      Object.values(idealDay).forEach(id => {
+        idealCounts[id] = (idealCounts[id] || 0) + 1;
+        totalHoursIdeal++;
+      });
+    });
+  }
+
+  // Build union of category ids
+  const allIds = new Set([...Object.keys(realCounts), ...Object.keys(idealCounts)]);
+  if (allIds.size === 0) {
+    card.innerHTML = `<div class="empty"><div class="big">⚖️</div>Compila almeno un giorno reale e imposta l'ideale per vedere il confronto.</div>`;
+    return;
+  }
+
+  // Sort by max usage
+  const sorted = [...allIds].sort((a, b) => {
+    const sa = (realCounts[a] || 0) + (idealCounts[a] || 0);
+    const sb = (realCounts[b] || 0) + (idealCounts[b] || 0);
+    return sb - sa;
+  });
+
+  card.innerHTML = sorted.map(id => {
+    const cat = getCategoryById(id);
+    if (!cat) return '';
+    const real = realCounts[id] || 0;
+    const ideal = idealCounts[id] || 0;
+    const realPct = totalHoursReal > 0 ? real / totalHoursReal * 100 : 0;
+    const idealPct = totalHoursIdeal > 0 ? ideal / totalHoursIdeal * 100 : 0;
+    const realAvg = dayCount > 0 ? (real / dayCount).toFixed(1) : '0';
+    const idealAvg = dayCount > 0 ? (ideal / dayCount).toFixed(1) : '0';
+    const delta = realAvg - idealAvg;
+    const deltaClass = Math.abs(delta) < 0.3 ? 'zero' : (delta > 0 ? 'pos' : 'neg');
+    const deltaStr = delta > 0 ? `+${delta.toFixed(1)}h` : `${delta.toFixed(1)}h`;
+    return `
+      <div class="compare-row">
+        <div class="compare-name">
+          <div class="stat-swatch" style="background:${cat.color}"></div>
+          <span>${cat.icon || ''} ${cat.name}</span>
+        </div>
+        <div class="compare-bars">
+          <div class="compare-bar-row">
+            <span class="compare-bar-label">🎯</span>
+            <div class="compare-bar"><div class="compare-bar-fill" style="width:${idealPct}%;background:${cat.color};opacity:0.5"></div></div>
+            <span class="compare-bar-value">${idealAvg}h</span>
+          </div>
+          <div class="compare-bar-row">
+            <span class="compare-bar-label">📍</span>
+            <div class="compare-bar"><div class="compare-bar-fill" style="width:${realPct}%;background:${cat.color}"></div></div>
+            <span class="compare-bar-value">${realAvg}h</span>
+          </div>
+        </div>
+        <div class="delta ${deltaClass}">${deltaStr}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ============================================================
+// SETTINGS / CATEGORIES
+// ============================================================
+
+function renderCatList() {
+  const list = document.getElementById('cat-list');
+  list.innerHTML = '';
+  STATE.categories.forEach((cat, idx) => {
+    const row = document.createElement('div');
+    row.className = 'cat-edit-row';
+    row.innerHTML = `
+      <input type="color" value="${cat.color}" data-idx="${idx}" data-field="color">
+      <input type="text" value="${cat.icon || ''}" data-idx="${idx}" data-field="icon" maxlength="2" style="width:30px;text-align:center">
+      <input type="text" value="${cat.name}" data-idx="${idx}" data-field="name">
+      <button data-action="delete" data-idx="${idx}">🗑️</button>
+    `;
+    list.appendChild(row);
+  });
+
+  list.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('change', async (e) => {
+      const idx = +e.target.dataset.idx;
+      const field = e.target.dataset.field;
+      STATE.categories[idx][field] = e.target.value;
+      await saveAll();
+      // Re-render where colors are used
+      if (STATE.currentView === 'today') renderToday();
+    });
+  });
+
+  list.querySelectorAll('button[data-action="delete"]').forEach(b => {
+    b.addEventListener('click', async () => {
+      const idx = +b.dataset.idx;
+      const cat = STATE.categories[idx];
+      if (!confirm(`Eliminare la categoria "${cat.name}"? Le ore già assegnate non verranno modificate.`)) return;
+      STATE.categories.splice(idx, 1);
+      await saveAll();
+      renderCatList();
+      if (STATE.currentView === 'today') renderToday();
+    });
+  });
+}
+
+function addCategory() {
+  const newId = 'cat_' + Date.now();
+  const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+  STATE.categories.push({
+    id: newId,
+    name: 'Nuova categoria',
+    color: colors[STATE.categories.length % colors.length],
+    icon: '✨'
+  });
+  saveAll().then(() => {
+    renderCatList();
+  });
+}
+
+// ============================================================
+// EXPORT / IMPORT
+// ============================================================
+
+function exportJSON() {
+  const out = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    categories: STATE.categories,
+    ideal: STATE.ideal,
+    data: STATE.data,
+  };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `timepie-export-${todayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('JSON esportato');
+}
+
+function exportCSV() {
+  const rows = [['date', 'weekday', 'is_weekend', 'hour', 'category_id', 'category_name']];
+  Object.keys(STATE.data).sort().forEach(date => {
+    const dayObj = STATE.data[date];
+    const wd = parseDate(date).getDay();
+    const wdNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    Object.keys(dayObj).sort((a, b) => +a - +b).forEach(h => {
+      const id = dayObj[h];
+      const cat = getCategoryById(id);
+      rows.push([date, wdNames[wd], isWeekend(date) ? '1' : '0', h, id, cat ? cat.name : id]);
+    });
+  });
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `timepie-export-${todayStr()}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV esportato');
+}
+
+function importJSON(file) {
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const obj = JSON.parse(e.target.result);
+      if (!confirm('Importare i dati? Sovrascriverà tutto il contenuto attuale.')) return;
+      if (obj.categories) STATE.categories = obj.categories;
+      if (obj.ideal) STATE.ideal = obj.ideal;
+      if (obj.data) STATE.data = obj.data;
+      await saveAll();
+      renderToday();
+      renderCatList();
+      renderInfoStats();
+      showToast('Importazione completata');
+    } catch (err) {
+      alert('Errore nell\'importazione: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function renderInfoStats() {
+  document.getElementById('info-days').textContent = Object.keys(STATE.data).length;
+  const size = JSON.stringify({
+    data: STATE.data,
+    categories: STATE.categories,
+    ideal: STATE.ideal
+  }).length;
+  document.getElementById('info-size').textContent = `~${(size / 1024).toFixed(1)} KB`;
+}
+
+// ============================================================
+// VIEW SWITCHING
+// ============================================================
+
+function switchView(name) {
+  STATE.currentView = name;
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  document.querySelectorAll('nav.bottom-nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === name);
+  });
+
+  if (name === 'today') renderToday();
+  else if (name === 'aggregate') renderAggregate();
+  else if (name === 'compare') renderCompare();
+  else if (name === 'settings') { renderCatList(); renderInfoStats(); }
+}
+
+// ============================================================
+// EVENT WIRING
+// ============================================================
+
+function wireEvents() {
+  // Bottom nav
+  document.querySelectorAll('nav.bottom-nav button').forEach(b => {
+    b.addEventListener('click', () => switchView(b.dataset.view));
+  });
+
+  // Date nav
+  document.getElementById('prev-day').addEventListener('click', () => {
+    const d = parseDate(STATE.currentDate);
+    d.setDate(d.getDate() - 1);
+    STATE.currentDate = todayStr(d);
+    STATE.selectedHours.clear();
+    renderToday();
+  });
+  document.getElementById('next-day').addEventListener('click', () => {
+    const d = parseDate(STATE.currentDate);
+    d.setDate(d.getDate() + 1);
+    STATE.currentDate = todayStr(d);
+    STATE.selectedHours.clear();
+    renderToday();
+  });
+
+  // Mode toggle
+  document.querySelectorAll('.mode-toggle button').forEach(b => {
+    b.addEventListener('click', () => {
+      STATE.currentMode = b.dataset.mode;
+      STATE.selectedHours.clear();
+      renderToday();
+    });
+  });
+
+  // Select all / clear
+  document.getElementById('select-all-btn').addEventListener('click', () => {
+    if (STATE.selectedHours.size === 24) {
+      STATE.selectedHours.clear();
+    } else {
+      for (let h = 0; h < 24; h++) STATE.selectedHours.add(h);
+    }
+    renderToday();
+  });
+  document.getElementById('clear-selection-btn').addEventListener('click', () => {
+    STATE.selectedHours.clear();
+    renderToday();
+  });
+
+  // Period tabs
+  document.querySelectorAll('#agg-period-tabs button').forEach(b => {
+    b.addEventListener('click', () => {
+      currentAggPeriod = b.dataset.period;
+      renderAggregate();
+    });
+  });
+  document.querySelectorAll('#compare-period-tabs button').forEach(b => {
+    b.addEventListener('click', () => {
+      currentComparePeriod = b.dataset.period;
+      renderCompare();
+    });
+  });
+
+  // Settings
+  document.getElementById('add-cat-btn').addEventListener('click', addCategory);
+  document.getElementById('export-json-btn').addEventListener('click', exportJSON);
+  document.getElementById('export-csv-btn').addEventListener('click', exportCSV);
+  document.getElementById('import-btn').addEventListener('click', () => {
+    document.getElementById('import-file').click();
+  });
+  document.getElementById('import-file').addEventListener('change', (e) => {
+    if (e.target.files[0]) importJSON(e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('reset-day-btn').addEventListener('click', async () => {
+    if (!confirm(`Cancellare tutti i dati del ${formatDateLong(STATE.currentDate)}?`)) return;
+    delete STATE.data[STATE.currentDate];
+    await saveAll();
+    renderToday();
+    renderInfoStats();
+    showToast('Giorno cancellato');
+  });
+  document.getElementById('reset-all-btn').addEventListener('click', async () => {
+    if (!confirm('CANCELLARE TUTTI I DATI? Categorie, giornata ideale e tutti i giorni registrati. Operazione irreversibile.')) return;
+    if (!confirm('Sei davvero sicuro? Questa azione non può essere annullata.')) return;
+    STATE.data = {};
+    STATE.ideal = { default: {}, weekday: {}, weekend: {} };
+    STATE.categories = [...DEFAULT_CATEGORIES];
+    await saveAll();
+    renderToday();
+    renderCatList();
+    renderInfoStats();
+    showToast('Tutto resettato');
+  });
+
+  // PWA install prompt
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    STATE.installPrompt = e;
+    document.getElementById('install-btn').style.display = '';
+  });
+  document.getElementById('install-btn').addEventListener('click', async () => {
+    if (!STATE.installPrompt) return;
+    STATE.installPrompt.prompt();
+    const { outcome } = await STATE.installPrompt.userChoice;
+    if (outcome === 'accepted') document.getElementById('install-btn').style.display = 'none';
+    STATE.installPrompt = null;
+  });
+}
+
+// ============================================================
+// INIT
+// ============================================================
+
+async function init() {
+  await openDB();
+  await loadAll();
+  wireEvents();
+  renderToday();
+
+  // Register service worker for PWA
+  if ('serviceWorker' in navigator) {
+    try {
+      await navigator.serviceWorker.register('sw.js');
+    } catch (e) {
+      console.warn('SW registration failed:', e);
+    }
+  }
+}
+
+init();
+</script>
+</body>
+</html>
