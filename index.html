@@ -11,6 +11,18 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>
+// Apply saved theme before paint to avoid a flash of the wrong colors
+(function () {
+  try {
+    var p = localStorage.getItem('timepie-theme') || 'auto';
+    var m = p === 'auto'
+      ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      : p;
+    document.documentElement.setAttribute('data-theme', m);
+  } catch (e) {}
+})();
+</script>
 <style>
 :root {
   --bg: #0f1419;
@@ -25,9 +37,28 @@
   --warning: #fbbf24;
   --danger: #f87171;
   --shadow: 0 4px 12px rgba(0,0,0,0.4);
+  --empty-slice: #2d3548;
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f6fb;
+  --bg-elev: #ffffff;
+  --bg-card: #ffffff;
+  --text: #1a2030;
+  --text-dim: #5f6877;
+  --border: #d9dee8;
+  --primary: #2f6fe4;
+  --primary-dim: #2257bd;
+  --success: #0f9d6b;
+  --warning: #b97e00;
+  --danger: #d64545;
+  --shadow: 0 4px 12px rgba(0,0,0,0.12);
+  --empty-slice: #e2e6ef;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html { transition: background 0.2s; }
 
 html, body {
   height: 100%;
@@ -162,16 +193,25 @@ main {
   margin: 0 auto 12px;
   aspect-ratio: 1;
 }
-.pie-svg { width: 100%; height: 100%; display: block; }
+.pie-svg { width: 100%; height: 100%; display: block; touch-action: none; }
 .pie-slice {
   cursor: pointer;
   transition: opacity 0.15s;
 }
 .pie-slice:active { opacity: 0.7; }
 .pie-slice.selected {
-  stroke: white;
+  stroke: var(--text);
   stroke-width: 2;
 }
+.pie-slice.empty { fill: var(--empty-slice); }
+.pie-slice:focus-visible {
+  outline: none;
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+/* current-hour hand */
+.now-hand { stroke: var(--warning); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.now-dot { fill: var(--warning); pointer-events: none; }
 .hour-label {
   font-size: 11px;
   font-weight: 700;
@@ -496,7 +536,10 @@ nav.bottom-nav button .icon { font-size: 20px; line-height: 1; }
 <div id="app">
   <header>
     <h1><span class="dot"></span> TimePie</h1>
-    <button class="header-btn" id="install-btn" style="display:none" title="Installa">📲</button>
+    <div style="display:flex; gap:8px;">
+      <button class="header-btn" id="theme-btn" title="Cambia tema" aria-label="Cambia tema">🌙</button>
+      <button class="header-btn" id="install-btn" style="display:none" title="Installa" aria-label="Installa app">📲</button>
+    </div>
   </header>
 
   <main>
@@ -520,7 +563,7 @@ nav.bottom-nav button .icon { font-size: 20px; line-height: 1; }
         <svg class="pie-svg" viewBox="-110 -110 220 220" id="pie-svg"></svg>
       </div>
 
-      <div class="selection-info" id="selection-info">Tocca una fetta per selezionarla. Tocca a lungo per selezione multipla.</div>
+      <div class="selection-info" id="selection-info">Tocca le fette per selezionarle, o trascina il dito per sceglierne più di una.</div>
 
       <div class="section-title">Assegna categoria</div>
       <div class="category-grid" id="category-grid"></div>
@@ -528,6 +571,11 @@ nav.bottom-nav button .icon { font-size: 20px; line-height: 1; }
       <div class="action-row">
         <button class="action-btn" id="select-all-btn">Tutte le ore</button>
         <button class="action-btn" id="clear-selection-btn">Pulisci</button>
+      </div>
+
+      <div class="action-row" id="copy-row" style="margin-top: 8px;">
+        <button class="action-btn" id="copy-ideal-to-real-btn">🎯→📍 Copia ideale qui</button>
+        <button class="action-btn" id="copy-real-to-ideal-btn">📍→🎯 Salva come ideale</button>
       </div>
 
       <div style="margin-top: 18px;">
@@ -585,6 +633,13 @@ nav.bottom-nav button .icon { font-size: 20px; line-height: 1; }
       </div>
       <div id="cat-list"></div>
       <button class="action-btn primary" id="add-cat-btn" style="margin-top: 8px;">+ Aggiungi categoria</button>
+
+      <div class="section-title" style="margin-top: 24px;">Aspetto</div>
+      <div class="action-row">
+        <button class="action-btn" data-theme-set="dark">🌙 Scuro</button>
+        <button class="action-btn" data-theme-set="light">☀️ Chiaro</button>
+        <button class="action-btn" data-theme-set="auto">🔄 Auto</button>
+      </div>
 
       <div class="section-title" style="margin-top: 24px;">Dati</div>
       <div class="action-row">
@@ -819,6 +874,7 @@ function renderPie(svgEl, dayData, opts = {}) {
     selectedHours = new Set(),
     centerText = '',
     centerSub = '',
+    nowHour = null,
   } = opts;
 
   svgEl.innerHTML = '';
@@ -827,18 +883,23 @@ function renderPie(svgEl, dayData, opts = {}) {
   for (let h = 0; h < 24; h++) {
     const catId = dayData[h];
     const cat = getCategoryById(catId);
-    const color = cat ? cat.color : '#2d3548';
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', describeSliceArc(h));
-    path.setAttribute('fill', color);
-    path.setAttribute('class', 'pie-slice' + (selectedHours.has(h) ? ' selected' : ''));
+    // Empty slices get their colour from CSS (theme-aware); filled ones use the category colour
+    if (cat) path.setAttribute('fill', cat.color);
+    path.setAttribute('class', 'pie-slice' + (cat ? '' : ' empty') + (selectedHours.has(h) ? ' selected' : ''));
     path.setAttribute('data-hour', h);
     if (!cat) {
       path.setAttribute('stroke', '#3d4558');
       path.setAttribute('stroke-width', '0.5');
     }
     if (selectable) {
-      path.addEventListener('click', () => toggleHourSelection(h));
+      // Keyboard + screen-reader support (drag/click handled at the SVG level)
+      path.setAttribute('tabindex', '0');
+      path.setAttribute('role', 'button');
+      const label = `Ora ${h}:00 - ${cat ? cat.name : 'non assegnata'}` +
+        (selectedHours.has(h) ? ', selezionata' : '');
+      path.setAttribute('aria-label', label);
     }
     svgEl.appendChild(path);
   }
@@ -880,11 +941,33 @@ function renderPie(svgEl, dayData, opts = {}) {
     t.textContent = centerSub;
     svgEl.appendChild(t);
   }
+
+  // Current-hour hand (only when a nowHour is supplied, i.e. viewing today)
+  if (nowHour !== null) {
+    const ang = (nowHour * 15 - 90) * Math.PI / 180;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', Math.cos(ang) * (PIE_INNER - 2));
+    line.setAttribute('y1', Math.sin(ang) * (PIE_INNER - 2));
+    line.setAttribute('x2', Math.cos(ang) * (PIE_RADIUS + 4));
+    line.setAttribute('y2', Math.sin(ang) * (PIE_RADIUS + 4));
+    line.setAttribute('class', 'now-hand');
+    svgEl.appendChild(line);
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', Math.cos(ang) * (PIE_RADIUS + 4));
+    dot.setAttribute('cy', Math.sin(ang) * (PIE_RADIUS + 4));
+    dot.setAttribute('r', 3.5);
+    dot.setAttribute('class', 'now-dot');
+    svgEl.appendChild(dot);
+  }
 }
 
 // ============================================================
 // TODAY VIEW
 // ============================================================
+
+function vibrate(ms = 8) {
+  if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} }
+}
 
 function toggleHourSelection(h) {
   if (STATE.selectedHours.has(h)) {
@@ -892,7 +975,109 @@ function toggleHourSelection(h) {
   } else {
     STATE.selectedHours.add(h);
   }
+  vibrate();
   renderToday();
+}
+
+// Drag-to-select + keyboard interaction on the editable pie.
+// Wired once on the SVG element; slices are matched via their data-hour attribute.
+let pieDragMode = null; // null | true (selecting) | false (deselecting)
+
+function applyDragToHour(h) {
+  const has = STATE.selectedHours.has(h);
+  if (pieDragMode && !has) STATE.selectedHours.add(h);
+  else if (!pieDragMode && has) STATE.selectedHours.delete(h);
+  else return; // no change
+  vibrate(6);
+  const slice = document.querySelector(`#pie-svg .pie-slice[data-hour="${h}"]`);
+  if (slice) slice.classList.toggle('selected', STATE.selectedHours.has(h));
+  renderSelectionInfo();
+}
+
+function hourFromPoint(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const slice = el && el.closest && el.closest('.pie-slice');
+  if (slice && slice.parentNode && slice.parentNode.id === 'pie-svg') {
+    return +slice.dataset.hour;
+  }
+  return null;
+}
+
+function setupPieInteraction() {
+  const svg = document.getElementById('pie-svg');
+
+  svg.addEventListener('pointerdown', (e) => {
+    const slice = e.target.closest && e.target.closest('.pie-slice');
+    if (!slice) return;
+    e.preventDefault();
+    const h = +slice.dataset.hour;
+    pieDragMode = !STATE.selectedHours.has(h);
+    try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    applyDragToHour(h);
+  });
+
+  svg.addEventListener('pointermove', (e) => {
+    if (pieDragMode === null) return;
+    const h = hourFromPoint(e.clientX, e.clientY);
+    if (h !== null) applyDragToHour(h);
+  });
+
+  const endDrag = () => {
+    if (pieDragMode === null) return;
+    pieDragMode = null;
+    renderToday(); // resync category grid (enabled state) and labels
+  };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+
+  // Keyboard: Enter/Space toggles the focused slice, arrows move between hours
+  svg.addEventListener('keydown', (e) => {
+    const slice = e.target.closest && e.target.closest('.pie-slice');
+    if (!slice) return;
+    const h = +slice.dataset.hour;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleHourSelection(h);
+      // restore focus after re-render
+      const next = document.querySelector(`#pie-svg .pie-slice[data-hour="${h}"]`);
+      if (next) next.focus();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = svg.querySelector(`.pie-slice[data-hour="${(h + 1) % 24}"]`);
+      if (next) next.focus();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = svg.querySelector(`.pie-slice[data-hour="${(h + 23) % 24}"]`);
+      if (next) next.focus();
+    }
+  });
+}
+
+// Copy the matching ideal model onto the current real day, and vice-versa.
+async function copyIdealToReal() {
+  const key = isWeekend(STATE.currentDate) ? 'weekend' : 'weekday';
+  const ideal = STATE.ideal[key] || {};
+  if (Object.keys(ideal).length === 0) { showToast('Giornata ideale vuota'); return; }
+  const label = key === 'weekend' ? 'weekend' : 'feriale';
+  if (!confirm(`Copiare la giornata ideale (${label}) su ${formatDateLong(STATE.currentDate)}? Sovrascrive le ore già inserite.`)) return;
+  STATE.data[STATE.currentDate] = { ...ideal };
+  STATE.selectedHours.clear();
+  await saveAll();
+  renderToday();
+  renderInfoStats();
+  showToast('Ideale copiato qui');
+}
+
+async function copyRealToIdeal() {
+  const real = STATE.data[STATE.currentDate] || {};
+  if (Object.keys(real).length === 0) { showToast('Questo giorno è vuoto'); return; }
+  const key = isWeekend(STATE.currentDate) ? 'weekend' : 'weekday';
+  const label = key === 'weekend' ? 'weekend' : 'feriale';
+  if (!confirm(`Salvare ${formatDateLong(STATE.currentDate)} come modello ideale ${label}? Sovrascrive l'ideale attuale.`)) return;
+  STATE.ideal[key] = { ...real };
+  await saveAll();
+  renderToday();
+  showToast('Modello ideale aggiornato');
 }
 
 function renderToday() {
@@ -916,13 +1101,24 @@ function renderToday() {
   const centerSub = STATE.currentMode === 'ideal' ?
     `${filled}/24h` : 'compilate';
 
+  // Show the current-hour hand only on the real "today" pie
+  const now = new Date();
+  const nowHour = (STATE.currentMode === 'real' && STATE.currentDate === todayStr())
+    ? now.getHours() + now.getMinutes() / 60
+    : null;
+
   renderPie(document.getElementById('pie-svg'), dayData, {
     selectable: true,
     showLabels: true,
     selectedHours: STATE.selectedHours,
     centerText: centerText.split('\n')[0],
     centerSub: centerText.split('\n')[1] || centerSub,
+    nowHour,
   });
+
+  // Contextual "copy" actions: only meaningful while editing a real day
+  document.getElementById('copy-row').style.display =
+    STATE.currentMode === 'real' ? 'flex' : 'none';
 
   // Selection info
   renderSelectionInfo();
@@ -993,6 +1189,7 @@ async function assignCategoryToSelection(catId) {
     setHourCategory(STATE.currentDate, h, catId, STATE.currentMode);
   });
   STATE.selectedHours.clear();
+  vibrate(12);
   await saveAll();
   renderToday();
   renderInfoStats();
@@ -1035,7 +1232,7 @@ function renderDayStats() {
   }).join('') + (empty > 0 ? `
     <div class="stat-row" style="opacity:0.6">
       <div class="stat-left">
-        <div class="stat-swatch" style="background:#2d3548"></div>
+        <div class="stat-swatch" style="background:var(--empty-slice)"></div>
         <span>Non assegnato</span>
       </div>
       <div class="stat-value">${empty}h</div>
@@ -1423,6 +1620,37 @@ function renderInfoStats() {
 }
 
 // ============================================================
+// THEME
+// ============================================================
+
+function resolveTheme(pref) {
+  if (pref === 'auto') {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return pref;
+}
+
+function getThemePref() {
+  try { return localStorage.getItem('timepie-theme') || 'auto'; } catch (e) { return 'auto'; }
+}
+
+function applyThemePref(pref) {
+  const mode = resolveTheme(pref);
+  document.documentElement.setAttribute('data-theme', mode);
+  document.getElementById('theme-btn').textContent = mode === 'light' ? '☀️' : '🌙';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', mode === 'light' ? '#ffffff' : '#1a1a2e');
+  document.querySelectorAll('[data-theme-set]').forEach(b => {
+    b.classList.toggle('primary', b.dataset.themeSet === pref);
+  });
+}
+
+function setThemePref(pref) {
+  try { localStorage.setItem('timepie-theme', pref); } catch (e) {}
+  applyThemePref(pref);
+}
+
+// ============================================================
 // VIEW SWITCHING
 // ============================================================
 
@@ -1503,6 +1731,26 @@ function wireEvents() {
     });
   });
 
+  // Pie drag/keyboard interaction
+  setupPieInteraction();
+
+  // Copy actions
+  document.getElementById('copy-ideal-to-real-btn').addEventListener('click', copyIdealToReal);
+  document.getElementById('copy-real-to-ideal-btn').addEventListener('click', copyRealToIdeal);
+
+  // Theme: header button toggles light/dark, settings buttons set an explicit pref
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    const resolved = resolveTheme(getThemePref());
+    setThemePref(resolved === 'light' ? 'dark' : 'light');
+  });
+  document.querySelectorAll('[data-theme-set]').forEach(b => {
+    b.addEventListener('click', () => setThemePref(b.dataset.themeSet));
+  });
+  // Follow system changes while in "auto"
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    if (getThemePref() === 'auto') applyThemePref('auto');
+  });
+
   // Settings
   document.getElementById('add-cat-btn').addEventListener('click', addCategory);
   document.getElementById('export-json-btn').addEventListener('click', exportJSON);
@@ -1554,16 +1802,49 @@ function wireEvents() {
 // INIT
 // ============================================================
 
+function showUpdateBanner(reg) {
+  const t = document.getElementById('toast');
+  t.textContent = '🔄 Nuova versione — tocca per aggiornare';
+  t.style.pointerEvents = 'auto';
+  t.style.cursor = 'pointer';
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  t.onclick = () => {
+    if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+    t.classList.remove('show');
+  };
+}
+
 async function init() {
   await openDB();
   await loadAll();
   wireEvents();
+  applyThemePref(getThemePref());
   renderToday();
 
-  // Register service worker for PWA
+  // Register service worker for PWA, with an update prompt when a new build ships
   if ('serviceWorker' in navigator) {
     try {
-      await navigator.serviceWorker.register('sw.js');
+      const reg = await navigator.serviceWorker.register('sw.js');
+
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg);
+
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner(reg);
+          }
+        });
+      });
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
     } catch (e) {
       console.warn('SW registration failed:', e);
     }
